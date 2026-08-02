@@ -8,11 +8,13 @@ the functions directly or delegate to another language/runtime with subprocess.
 from typing import Any, Dict, List, Tuple
 
 try:
+    from .loomq import agent as _agent
     from .loomq import backends as _backends
     from .loomq import emitters as _emitters
     from .loomq import hybrid as _hybrid
     from .loomq import qasm_parser as _qasm_parser
 except ImportError:  # 允许把 starter_kit 直接加进 sys.path 使用
+    from loomq import agent as _agent
     from loomq import backends as _backends
     from loomq import emitters as _emitters
     from loomq import hybrid as _hybrid
@@ -42,8 +44,14 @@ def run(qasm_str: str, target: str, shots: int) -> Dict[str, Any]:
 
 
 def agent_chat(prompt: str) -> str:
-    """Optional L2 entry point using the documented LOOMQ_LLM_* environment."""
-    raise NotImplementedError("L2 is optional; implement agent_chat(prompt) to enter")
+    """Optional L2 entry point using the documented LOOMQ_LLM_* environment.
+
+    实现在 loomq/agent.py，本函数只做转发。
+    分工：模型只负责把人话解析成结构化意图，答案由确定性代码给出——
+    选后端靠查官方能力表，生成电路靠用自己的 L1 真跑一遍自验，不对就重写。
+    配置一律从 LOOMQ_LLM_* 环境变量读取，不硬编码。
+    """
+    return _agent.agent_chat(prompt)
 
 
 def compile_hybrid(hybrid_qasm_str: str) -> Tuple[List[str], str]:
