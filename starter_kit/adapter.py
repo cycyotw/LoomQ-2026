@@ -8,22 +8,37 @@ the functions directly or delegate to another language/runtime with subprocess.
 from typing import Any, Dict, List, Tuple
 
 try:
+    from .loomq import backends as _backends
+    from .loomq import emitters as _emitters
     from .loomq import hybrid as _hybrid
+    from .loomq import qasm_parser as _qasm_parser
 except ImportError:  # 允许把 starter_kit 直接加进 sys.path 使用
+    from loomq import backends as _backends
+    from loomq import emitters as _emitters
     from loomq import hybrid as _hybrid
+    from loomq import qasm_parser as _qasm_parser
 
 
 SUPPORTED_TARGETS = ("spinq", "originq", "braket")
 
 
 def transpile(qasm_str: str, target: str) -> str:
-    """Translate OpenQASM 2.0 into the target backend's native representation."""
-    raise NotImplementedError("Implement transpile(qasm_str, target)")
+    """Translate OpenQASM 2.0 into the target backend's native representation.
+
+    实现在 loomq/ 下，本函数只做转发。
+    流水线：OpenQASM 2.0 -> 解析成中立的 Circuit -> 写成目标后端的方言。
+    只有一个解析器、一份电路表示，三个后端共用——这就是"统一中间层"。
+    """
+    return _emitters.transpile(_qasm_parser.parse(qasm_str), target)
 
 
 def run(qasm_str: str, target: str, shots: int) -> Dict[str, Any]:
-    """Execute a circuit and return the unified result schema from the rules."""
-    raise NotImplementedError("Implement run(qasm_str, target, shots)")
+    """Execute a circuit and return the unified result schema from the rules.
+
+    送进模拟器的文本就是 transpile() 返回的那份，两者不会互相掩护。
+    结果的位序按赛题规范归一化（counts 的 key 最右边是 c[0]）。
+    """
+    return _backends.execute(_qasm_parser.parse(qasm_str), target, shots)
 
 
 def agent_chat(prompt: str) -> str:
