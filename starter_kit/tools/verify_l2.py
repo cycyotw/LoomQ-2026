@@ -28,6 +28,7 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from starter_kit import adapter  # noqa: E402
+from starter_kit.loomq import agent  # noqa: E402
 from starter_kit.evaluator import extract_qasm  # noqa: E402
 from starter_kit.tools.fake_llm_server import FakeLLM, NoConfig, NoServer  # noqa: E402
 
@@ -182,17 +183,17 @@ def section_retry():
 
 
 def section_giveup():
-    header("四 · 两轮都改不对：老实说没通过，不交没验过的东西")
+    header("四 · 改到次数用尽仍不对：老实说没通过，不交没验过的东西")
 
-    script = [
-        plan(task="generate", target={"kind": "ghz", "qubits": 3}, qasm=GHZ3_WRONG_STATE),
-        json.dumps({"qasm": GHZ3_WRONG_STATE}, ensure_ascii=False),
-        json.dumps({"qasm": GHZ3_WRONG_STATE}, ensure_ascii=False),
-    ]
+    # 期望的调用次数直接从代码里取，不写死数字——否则调整重试轮数时测试会假失败
+    expected_calls = agent.MAX_FIX_ROUNDS + 1
+    script = [plan(task="generate", target={"kind": "ghz", "qubits": 3}, qasm=GHZ3_WRONG_STATE)]
+    script += [json.dumps({"qasm": GHZ3_WRONG_STATE}, ensure_ascii=False)] * agent.MAX_FIX_ROUNDS
     with FakeLLM(script) as fake:
         reply = adapter.agent_chat("生成一个 3 比特 GHZ 态并全测量")
 
-    check(len(fake.calls) == 3, "用满了重试次数（1 次生成 + 2 次重写）")
+    check(len(fake.calls) == expected_calls,
+          "用满了重试次数（1 次生成 + %d 次重写）" % agent.MAX_FIX_ROUNDS)
     check("没能给出" in reply and "自验" in reply, "如实说明没有通过自验")
     check("没有通过自验" in reply, "即使附上最后一版，也明确标注它没通过")
 

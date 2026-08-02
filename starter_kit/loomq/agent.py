@@ -61,7 +61,12 @@ SELF_CHECK_TARGETS = ("originq", "braket")
 # 不存在"放宽阈值就漏判"的风险。
 SELF_CHECK_SHOTS = 8192
 SELF_CHECK_FIDELITY = 0.97
-MAX_FIX_ROUNDS = 2  # 首次生成之外，最多再让模型改两轮
+# 首次生成之外，最多再让模型改几轮。
+# 实测一轮往返约 1.5–2.5 秒，而正式评测每 case 限时 120 秒——时间根本不是瓶颈，
+# 所以轮数按"多试几次总比交白卷好"来定，真正的刹车是下面那个 deadline，不是这个计数。
+# （这里刻意不写具体模型名：源码里不出现任何模型名/服务地址/密钥，
+#   由 tools/verify_l2.py 第六节做静态检查，注释也不放行。）
+MAX_FIX_ROUNDS = 4
 TIME_BUDGET_SECONDS = 100.0  # 正式评测每 case 限时 120 秒，留 20 秒余量
 
 
@@ -87,6 +92,13 @@ PLANNER_SYSTEM_PROMPT = """你是量子计算平台的意图解析器。你的�
 - qasm 必须是完整可执行的 OpenQASM 2.0：以 OPENQASM 2.0; 开头，包含 include "qelib1.inc";、qreg、creg、门操作和 measure。
 - 只允许使用这 12 个门：h, x, s, sdg, t, tdg, rz(θ), ry(θ), cx, cu1(θ), swap, ccx。
 - 用户说"全测量"时，每个量子比特都要测量到对应的经典比特。
+
+平台限制与对应写法（重要，白名单之外的门一律不可用，必须按下面改写）：
+- 没有受控旋转门。controlled-RY(θ) 控制位 a、目标位 b，写成：
+    ry(θ/2) q[b]; cx q[a],q[b]; ry(-θ/2) q[b]; cx q[a],q[b];
+  controlled-RZ(θ) 同理，把 ry 换成 rz。
+- 没有 z / y / cz / cy / u1 / u2 / u3 / p。z 用 rz(pi) 代替；cz 用 h q[b]; cx q[a],q[b]; h q[b]; 代替。
+- 需要把振幅按不等比例分给多个基态时，用 ry 配合上面的受控旋转分解逐级传递。
 """
 
 FIXER_SYSTEM_PROMPT = """你是 OpenQASM 2.0 修复器。用户给你一段电路和它的实测问题，你要改正它。
@@ -99,6 +111,13 @@ FIXER_SYSTEM_PROMPT = """你是 OpenQASM 2.0 修复器。用户给你一段电�
 - 只允许使用这 12 个门：h, x, s, sdg, t, tdg, rz(θ), ry(θ), cx, cu1(θ), swap, ccx。
 - 必须是完整程序：OPENQASM 2.0; / include "qelib1.inc"; / qreg / creg / 门 / measure。
 - 问题描述里如果写了实测分布，请据此判断哪一步错了，不要重复同样的错误。
+  特别注意"实测里多出来的基态"和"应该出现却没出现的基态"，它们直接指出哪一步的纠缠或旋转接错了。
+
+平台限制与对应写法（白名单之外的门一律不可用）：
+- 没有受控旋转门。controlled-RY(θ) 控制位 a、目标位 b，写成：
+    ry(θ/2) q[b]; cx q[a],q[b]; ry(-θ/2) q[b]; cx q[a],q[b];
+  controlled-RZ(θ) 同理，把 ry 换成 rz。
+- 没有 z / y / cz / cy / u1 / u2 / u3 / p。z 用 rz(pi) 代替；cz 用 h q[b]; cx q[a],q[b]; h q[b]; 代替。
 """
 
 
