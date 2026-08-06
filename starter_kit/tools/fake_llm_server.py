@@ -135,13 +135,29 @@ class NoServer:
 
 
 class NoConfig:
-    """把三个环境变量全部清掉，用来测"根本没配置"。"""
+    """模拟一台**什么都没配**的机器：环境变量清空，且找不到任何 .env 文件。
+
+    光清环境变量已经不够了：llm_client 在变量缺失时会去几个约定位置找 .env
+    补上（为的是不用每条命令前面手写一串 export）。开发机上那个文件是存在的，
+    于是"没配置"这个场景根本模拟不出来——这一节测试因此假通过过一次。
+
+    所以这里连"去哪儿找文件"一起接管掉。**接管放在测试脚手架里，
+    不在产品代码里加一个只为测试服务的开关**。
+    """
 
     def __enter__(self):
         self._saved = {key: os.environ.pop(key, None) for key in ENV_KEYS}
+        try:
+            from starter_kit.loomq import envfile
+        except ImportError:
+            from loomq import envfile  # type: ignore[no-redef]
+        self._envfile = envfile
+        self._saved_search = envfile.search_paths
+        envfile.search_paths = lambda: ()
         return self
 
     def __exit__(self, *exc_info):
+        self._envfile.search_paths = self._saved_search
         for key, value in self._saved.items():
             if value is not None:
                 os.environ[key] = value

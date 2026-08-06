@@ -19,7 +19,7 @@
 **每道题的标准答案是写死在这个文件里的**，不是从 Agent 自己的判断里取的——
 否则 Agent 把目标态认错时，判分也会跟着错，测出来的通过率是假的。
 
-用法（需要先配好 LOOMQ_LLM_* 三个环境变量）：
+用法（配置从环境变量或 .env 文件自动读，不用手动 export）：
 
     python3 starter_kit/tools/probe_l2_live.py
     python3 starter_kit/tools/probe_l2_live.py --only backend
@@ -38,6 +38,7 @@ if _REPO_ROOT not in sys.path:
 
 from starter_kit import adapter  # noqa: E402
 from starter_kit.evaluator import calculate_hellinger_fidelity, extract_qasm  # noqa: E402
+from starter_kit.loomq import envfile  # noqa: E402
 
 THRESHOLD = 0.97
 SHOTS = 8192
@@ -115,10 +116,7 @@ def main():
     parser.add_argument("--only", choices=("circuit", "backend"), help="只跑某一类")
     args = parser.parse_args()
 
-    missing = [k for k in ("LOOMQ_LLM_BASE_URL", "LOOMQ_LLM_API_KEY", "LOOMQ_LLM_MODEL")
-               if not os.environ.get(k)]
-    if missing:
-        print("缺少环境变量：%s" % "、".join(missing))
+    if not envfile.require("L2 实测打分"):
         return 2
     print("模型：%s   端点：%s" % (os.environ["LOOMQ_LLM_MODEL"], os.environ["LOOMQ_LLM_BASE_URL"]))
     print("（不打印密钥）\n")
