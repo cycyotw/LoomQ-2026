@@ -765,6 +765,36 @@ def section_evidence():
     check("位序" not in captured.getvalue() or "01，应为 01  ✅" in captured.getvalue(),
           "位序自检在真机上也过了（Bell/GHZ 是回文分布，验不出位序，靠这条）")
 
+    # ---- submission.yaml 的声明必须与实际参赛档位一致 ----
+    print("\n   starter_kit/README.md：「若参加 L2，请把 levels.l2 与")
+    print("   network.required_for_l2 **同时**改为 true」。声明成 false 而评测器")
+    print("   据此断网，12 个 L2 case 会全部失败——这一条是提交前逐项复查时抓到的。")
+    declared = {}
+    with open(os.path.join(_REPO_ROOT, "starter_kit", "submission.yaml"), encoding="utf-8") as h:
+        section = None
+        for raw in h:
+            line = raw.split("#", 1)[0].rstrip()
+            if not line.strip():
+                continue
+            key, _, value = line.strip().partition(":")
+            key, value = key.strip(), value.strip().strip('"')
+            if not line.startswith(" "):
+                # 顶层：有值的是标量键（starter_kit_version），没值的是段落名（network:）
+                section = key
+                if value:
+                    declared[key] = value
+            elif value or value == "":
+                declared["%s.%s" % (section, key)] = value
+    check(declared.get("levels.l2") == "true", "submission.yaml 声明参加 L2")
+    check(declared.get("network.required_for_l2") == "true",
+          "并且同时声明 L2 需要网络（否则评测器可能断网跑，12 个 case 全挂）")
+    check(declared.get("levels.l1") == "true" and declared.get("levels.l3") == "true",
+          "L1 / L3 也都声明参加")
+    with open(os.path.join(_REPO_ROOT, "starter_kit", "VERSION"), encoding="utf-8") as h:
+        version = h.read().strip()
+    check(declared.get("starter_kit_version") == version,
+          "starter_kit_version 与 VERSION 文件一致（%s）" % version)
+
     with open(os.path.join(_REPO_ROOT, ".gitignore"), encoding="utf-8") as handle:
         ignored = handle.read()
     check(".venv/" in ignored,
