@@ -69,9 +69,14 @@ def ideal_distribution(target):
 
 
 def describe(target):
-    """把目标态说成一句人话，用在回复里。"""
+    """把目标态说成一句人话，用在回复里。认不出来时返回 None。
+
+    **认不出来必须返回 None，不能返回一句"你要的电路"这样的废话。**
+    实测发现过：目标态认不出来时，回复里会出现「**你要的是**：你要的电路」，
+    用户看到的是一个明显坏掉的占位符。宁可不写这一行，也不要写这一行废话。
+    """
     if not isinstance(target, dict):
-        return "你要的电路"
+        return None
     kind = str(target.get("kind", "")).strip().lower()
     qubits = target.get("qubits")
     if kind in ("bell", "epr"):
@@ -84,4 +89,4 @@ def describe(target):
         return "%s 比特的均匀叠加态（所有结果等概率）" % qubits
     if kind in ("basis", "computational"):
         return "确定的基态 %s" % target.get("bits", "")
-    return "你要的电路"
+    return None
