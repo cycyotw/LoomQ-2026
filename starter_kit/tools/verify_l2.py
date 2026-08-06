@@ -589,7 +589,13 @@ def section_cli():
     check(agent.STARTER_LEAD not in done.stdout,
           "屏幕上不并排摆两份清单：Agent 回复自带的那份被切掉，只留可敲编号的版本")
 
-    done = run(["--chat"], "99\nq\n")
+    # ★ 必须包在 FakeLLM 里。这几条断言看的是**菜单渲染**，而菜单只有在
+    #   配置齐全、真进了对话循环之后才会打出来。
+    #   踩过：本地跑绿是因为开发机上有 .env 被自动读到；CI（以及评委的干净环境）
+    #   没有 .env，--chat 直接走"缺配置"分支，菜单压根没渲染，四条断言集体失败。
+    #   又是"测试因为本机状态而通过"——跟 NoConfig、跟子进程继承 cwd 是同一个毛病。
+    with FakeLLM(scripted([plan(task="unclear", target={"kind": "unknown"}, note="n/a")])):
+        done = run(["--chat"], "99\nq\n")
     check("上面只有 1 到" in done.stdout, "敲了范围外的数字，明确告诉他一共有几条")
     print("\n   曾经每轮只印 4 条，剩下的用「m 看全部选项」折起来——`m` 是编出来的键，")
     print("   得让人先猜是什么意思；而「看全部选项」这句话本身就在宣布有东西被藏着。")
