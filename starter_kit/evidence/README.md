@@ -80,9 +80,77 @@ bash loomq.sh hardware --submit          # 提交，job_id 立刻落盘
 bash loomq.sh hardware --collect         # 取回结果并写成上面那些 result.json
 ```
 
-**未申报第二个平台的原因**：量旋 SpinQ 与 AWS Braket 的真机未接入。
-`spinqit` 与 `amazon-braket-default-simulator` 的 antlr 依赖互斥（详见 SUBMISSION.md），
-本地无法共存；截止前若打通会另行补充。真机分按每平台 5 分计，此处申报 1 个平台。
+### 平台二：量旋云（SpinQ Cloud）
+
+三条同样的电路也在**量旋云的核磁（NMR）真机**上真实执行。送上去的是
+**本中间层给 `spinq` 目标输出的 OpenQASM 2.0**（见 `target_ir_contract.md`）。
+
+```text
+平台名称：量旋云 · gemini_vp（2Qubit 核磁量子计算机）
+平台 job ID：G-260806-0003
+运行时间：2026-08-06 23:39:51（北京时间 UTC+8）
+shots：1024
+实际执行的 QASM：starter_kit/circuits/bell.qasm
+平台返回的原始结果：starter_kit/evidence/files/spinq-bell-result.json
+实测：00 占 55.8%、11 占 30.3%（Top-2 命中）；01 占 13.2%、10 占 0.8%
+```
+
+```text
+平台名称：量旋云 · triangulum_vp（3Qubit 核磁量子计算机）
+平台 job ID：S-260806-0003
+运行时间：2026-08-06 23:42:40（北京时间 UTC+8）
+shots：1024
+实际执行的 QASM：starter_kit/circuits/ghz3.qasm
+平台返回的原始结果：starter_kit/evidence/files/spinq-ghz3-result.json
+实测：111 占 24.6%、000 占 21.0%（Top-2 命中），其余六态各 8%–12%
+```
+
+**关于这一条，我们说实话**：3 比特核磁机上的 GHZ 信号很弱。Top-2 确实是
+`000`/`111`，符合赛题「真机允许噪声，只查主峰」的判据；但两个主峰合计 45.6%，
+而八态均匀分布是 25%——信号只有均匀本底的约 1.8 倍，第三名 11.6% 与第二名
+21.0% 之间的间距并不宽裕。核磁量子计算机是台式教学机、读出是系综平均，
+噪声比超导大一个量级。同一条电路在本源悟空 180 上是 99.6%，对比见上一节。
+把这条摆出来而不是藏起来，是因为它如实反映了不同真机的差距。
+
+```text
+平台名称：量旋云 · gemini_vp（2Qubit 核磁量子计算机）
+平台 job ID：G-260806-0004
+运行时间：2026-08-06 23:42:42（北京时间 UTC+8）
+shots：1024
+实际执行的 QASM：内联于 starter_kit/tools/run_on_spinq.py 的 CIRCUITS（x q[0]）
+平台返回的原始结果：starter_kit/evidence/files/spinq-bitorder-result.json
+实测：01 占 95.3%（归一化后）
+```
+
+### ★ 位序：这条自检在量旋上抓到了真问题
+
+**量旋返回的位串顺序与赛题规范相反。** 赛题规定 `counts` 的 key = `c[n-1]…c[0]`
+（最右为 `c[0]`）；量旋是从 `q0` 往右排。
+
+证据：电路 `x q[0]` 只把比特 0 翻成 1，按规范主峰必须是 `01`，
+而量旋原始返回的是 **`10` 占 95.31%**（未翻转的原始数据保留在
+`spinq-bitorder-result.json` 的 `meta.platform_raw` 里）。中间层据此翻转，
+归一化后主峰为 `01`，与规范一致。
+
+**Bell 与 GHZ 永远发现不了这件事**——它们的理想分布是回文的（`00`/`11`、
+`000`/`111`），位序反了两边一模一样。这正是我们额外跑一条不对称电路的原因。
+赛题第四节写明「跨平台位序差异必须在中间层内归一化——这正是"通用"的一部分」，
+这条证据说明该归一化真的发生了，而不是碰巧两边一致。
+
+### 复现
+
+```bash
+bash loomq.sh spinq --list       # 只列平台，不提交
+bash loomq.sh spinq --submit     # 提交，task_id 立刻落盘
+bash loomq.sh spinq --collect    # 取回并写成上面那些 result.json
+```
+
+量旋用**用户名 + RSA 私钥**登录（不是 API Token），私钥文件留在仓库外，
+路径由 `LOOMQ_SPINQ_KEYFILE` 提供。`spinqit` 与 `braket` 的 antlr 依赖互斥，
+所以它装在独立的 `.venv-spinq`，与提交环境互不干扰（详见 SUBMISSION.md）。
+
+**未申报 AWS Braket 真机**：云端真机需付费 AWS 账号，本次未接入。
+真机分按每平台 5 分、至多两个平台计，此处申报**本源量子云**与**量旋云**两个平台。
 
 ## L2 交互体验
 

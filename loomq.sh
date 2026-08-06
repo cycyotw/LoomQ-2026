@@ -9,6 +9,7 @@
 #   bash loomq.sh guide    # 只走三关（不需要模型服务）
 #   bash loomq.sh tasks    # 打印 3 个现场体验任务
 #   bash loomq.sh hardware ...  # 把电路送上本源悟空真机（另起一个环境，见下）
+#   bash loomq.sh spinq ...     # 把电路送上量旋云真机（再另起一个环境）
 #
 # 设计约束：
 #   · 幂等——依赖装过就跳过，重复运行不会重装
@@ -33,6 +34,13 @@ REQ="$ROOT/starter_kit/requirements.txt"
 HW_VENV="$ROOT/.venv-hardware"
 HW_PY="$HW_VENV/bin/python"
 HW_STAMP="$HW_VENV/.loomq-hw-installed"
+
+# 量旋又得再分一个环境：spinqit 锁定 antlr4-python3-runtime==4.9.2，
+# 而 braket 要 4.13.2，两者互为 import 期失败——这正是提交只跑两个后端的原因。
+# 各自独立就都能跑，谁也不碍着谁。
+SQ_VENV="$ROOT/.venv-spinq"
+SQ_PY="$SQ_VENV/bin/python"
+SQ_STAMP="$SQ_VENV/.loomq-sq-installed"
 
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die() { printf '\n\033[1m!! %s\033[0m\n' "$*" >&2; exit 1; }
@@ -80,6 +88,31 @@ ensure_hardware_env() {
   fi
 }
 
+ensure_spinq_env() {
+  if [ ! -x "$SQ_PY" ]; then
+    BOOT="$(find_python)" || die "找不到 Python 3.10 及以上。"
+    say "为量旋脚本单独建虚拟环境"
+    "$BOOT" -m venv "$SQ_VENV" || die "建虚拟环境失败。"
+  fi
+  if [ ! -f "$SQ_STAMP" ]; then
+    say "装 spinqit"
+    "$SQ_PY" -m pip install --quiet --upgrade pip
+    "$SQ_PY" -m pip install --quiet "scipy==1.14.1" spinqit \
+      || die "装 spinqit 失败。上面有 pip 的原始报错。"
+    # spinqit 的 macOS wheel 用了 Linux 风格的 $ORIGIN rpath，dyld 不认，
+    # 一 import 就 "Library not loaded"。补一条 @loader_path 再重新签名即可。
+    # Linux 上没这个问题，所以先判断平台。
+    if [ "$(uname)" = "Darwin" ]; then
+      SO=$("$SQ_PY" -c 'import glob,site;print((glob.glob(site.getsitepackages()[0]+"/spinqit/spinq_backends*.so")+[""])[0])')
+      if [ -n "$SO" ]; then
+        install_name_tool -add_rpath @loader_path "$SO" 2>/dev/null || true
+        codesign -f -s - "$SO" >/dev/null 2>&1 || true
+      fi
+    fi
+    touch "$SQ_STAMP"
+  fi
+}
+
 run_tests() {
   say "L1 转译与执行（含位序、自逆电路、与精确参考模拟器对比）"
   "$PY" "$ROOT/starter_kit/tools/verify_l1.py"
@@ -104,11 +137,16 @@ case "$cmd" in
     ensure_hardware_env
     exec "$HW_PY" -u "$ROOT/starter_kit/tools/run_on_hardware.py" "$@"
     ;;
+  spinq)
+    shift
+    ensure_spinq_env
+    exec "$SQ_PY" -u "$ROOT/starter_kit/tools/run_on_spinq.py" "$@"
+    ;;
   all)
     ensure_env
     run_tests
     say "全部自测跑完。下面进交互入口（Ctrl-C 或输入 q 退出）"
     exec "$PY" "$ROOT/starter_kit/loomq_cli.py"
     ;;
-  *) die "不认识的子命令：$cmd（可用：test / chat / guide / tasks / hardware，或不带参数）" ;;
+  *) die "不认识的子命令：$cmd（可用：test / chat / guide / tasks / hardware / spinq，或不带参数）" ;;
 esac

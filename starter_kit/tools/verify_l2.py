@@ -733,6 +733,29 @@ def section_evidence():
         check(payload["backend"] == "originq_wukong",
               "%s 用的是《后端能力表》里的规范标识" % name)
 
+    # 量旋（第二个平台）
+    for name in ("bell", "ghz3", "bitorder"):
+        result = os.path.join(evidence_files, "spinq-%s-result.json" % name)
+        check(os.path.isfile(result), "量旋结果文件在：%s" % os.path.basename(result))
+        if not os.path.isfile(result):
+            continue
+        with open(result, encoding="utf-8") as handle:
+            payload = json.load(handle)
+        check(payload["job_id"] in text, "量旋 %s 的 job_id 写进了证据包" % name)
+        check(payload["backend"] == "spinq_cloud_qpu",
+              "量旋 %s 用的是《后端能力表》里的规范标识" % name)
+
+    # ★ 位序：量旋返回的位串与赛题规范相反，中间层必须翻过来。
+    #   这条只有不对称电路测得出来——Bell/GHZ 的理想分布是回文的。
+    with open(os.path.join(evidence_files, "spinq-bitorder-result.json"), encoding="utf-8") as h:
+        bo = json.load(h)
+    top = max(bo["counts"], key=bo["counts"].get)
+    check(top == "01",
+          "量旋位序已归一化：x q[0] 的主峰是 01（规范要求最右为 c[0]），实测 %s" % top)
+    raw_top = max(bo["meta"]["platform_raw"], key=bo["meta"]["platform_raw"].get)
+    check(raw_top == "10",
+          "而平台原始返回的是 %s——证明翻转真的发生了，不是碰巧两边一致" % raw_top)
+
     # 复用真机脚本自己的核验逻辑，别在测试里另写一份判据
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured):

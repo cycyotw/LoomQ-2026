@@ -360,6 +360,21 @@ EXPECTED_PEAKS = {
 }
 
 
+def top_k(counts, expected):
+    """理想分布里有几个峰，就取实测的前几名来比。
+
+    赛题第五节 1 的原话是「counts 的 **Top-K 主导态**与理想分布一致
+    （真机允许噪声，只查主峰）」。K 就是理想分布里非零态的个数。
+
+    原先我用的是"占比 ≥5% 即算主峰"——那是我自己发明的判据，比赛题严。
+    在超导机上两者结论相同，一上核磁机就露馅了：量旋的 2 比特核磁机
+    Bell 实测 00 55.8% / 11 30.3% / **10 13.2%**，按 5% 判就"多出一个峰"，
+    按 Top-2 判则正确。核磁的读出是系综平均，噪声本来就比超导大一个量级。
+    """
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    return {key for key, _ in ranked[:len(expected)]}
+
+
 def verify():
     """把每份结果与平台自己导出的那份逐位对一遍，并核验主峰。
 
@@ -378,11 +393,11 @@ def verify():
         name = path.name[len("originq-wukong-"):-len("-result.json")]
         ours = json.loads(path.read_text(encoding="utf-8"))
         counts = ours["counts"]
-        total = sum(counts.values()) or 1
-        top = {k for k, v in counts.items() if v / total >= 0.05}
+        expected_peaks = EXPECTED_PEAKS.get(name)
+        top = top_k(counts, expected_peaks) if expected_peaks else set()
 
         print("=== %s（job_id %s）===" % (name, ours["job_id"]))
-        expected = EXPECTED_PEAKS.get(name)
+        expected = expected_peaks
         if expected:
             ok = top == expected
             all_ok &= ok
