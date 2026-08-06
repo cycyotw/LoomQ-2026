@@ -8,7 +8,7 @@
 
 把要申报项目的方框改成 `[x]`，并填写对应内容：
 
-- [ ] L1 真机（未申报：本次提交没有真机证据，见下方说明）
+- [x] L1 真机
 - [x] L2 交互体验
 - [x] 工程与产品化
 - [ ] 自定义量子 RISC-V Bonus（未申报）
@@ -16,32 +16,73 @@
 
 ## L1 真机
 
-**本次提交未申报真机分。**没有真机 job ID 可供溯源，因此这一节留空——
-按赛题第三节"真机接入是加分阶梯，不是资格闸门"，这不影响其余评分。
+本次提交申报**本源量子云**一个平台（另一个平台未打通，说明见末尾）。
 
-（以下为模板原文，保留备用。）
-
-每个有效真机平台计 5 分，最多两个平台。模拟器不计真机分。每个平台复制并填写一次下面的信息：
-
-```text
-平台名称：[填写]
-平台 job ID：[填写]
-运行时间：[填写，带时区]
-shots：[填写]
-实际执行的 QASM：[填写仓库内路径]
-平台返回的原始结果：[填写仓库内路径]
-任务页截图：[选填，填写仓库内路径]
-```
-
-建议把文件放进 `evidence/files/`，比如：
+三条电路全部在**本源悟空 180**（第四代超导，180 计算比特，后端名 `WK_C180`）上真实执行。
+送上去的是**本提交的中间层从 OpenQASM 2.0 转译出的 OriginIR**，不是原始 QASM——
+这一点是有意的：它证明这套中间层能驱动真实硬件，而不只是能驱动模拟器。
 
 ```text
-evidence/files/spinq-circuit.qasm
-evidence/files/spinq-result.json
-evidence/files/spinq-screenshot.png
+平台名称：本源量子云 · 本源悟空 180（后端名 WK_C180，第四代超导，180 计算比特）
+平台 job ID：731D7567CEB49509DA142F74B40CE084
+运行时间：2026-08-06 22:59:27.658 → 22:59:31.556（北京时间 UTC+8），机时 0.619 秒
+shots：1000
+实际执行的 QASM：starter_kit/circuits/bell.qasm
+平台返回的原始结果：starter_kit/evidence/files/originq-wukong-bell-result.json
+平台控制台导出：starter_kit/evidence/files/originq-wukong-bell-platform-export.json
+实测主峰：00 占 38.1%、11 占 59.9%（合计 98.0%）——与贝尔态一致
 ```
 
-工作人员会核对 job ID、运行时间、电路、shots 和原始结果。截图只能辅助说明，不能代替 job ID 和原始结果。
+```text
+平台名称：本源量子云 · 本源悟空 180（后端名 WK_C180）
+平台 job ID：B7A65ED55321D0F043DB52F3D69D727E
+运行时间：2026-08-06 23:08:56.557 → 23:09:03.946（北京时间 UTC+8），机时 1.521 秒
+shots：4000
+实际执行的 QASM：starter_kit/circuits/ghz3.qasm
+平台返回的原始结果：starter_kit/evidence/files/originq-wukong-ghz3-result.json
+平台控制台导出：starter_kit/evidence/files/originq-wukong-ghz3-platform-export.json
+实测主峰：000 占 53.2%、111 占 46.3%（合计 99.6%）——与 GHZ-3 一致；
+          另外六个基态合计 0.4%，是真机退相干，模拟器上它们精确为零
+```
+
+第三条不是官方公开电路，是我们自己加的**位序自检**：
+
+```text
+平台名称：本源量子云 · 本源悟空 180（后端名 WK_C180）
+平台 job ID：27AAC770A24287C75900621F818ABED7
+运行时间：2026-08-06 23:09:53.690 → 23:09:58.655（北京时间 UTC+8），机时 1.520 秒
+shots：4000
+实际执行的 QASM：内联于 starter_kit/tools/run_on_hardware.py 的 CIRCUITS（x q[0] 后全测量）
+平台返回的原始结果：starter_kit/evidence/files/originq-wukong-bitorder-result.json
+平台控制台导出：starter_kit/evidence/files/originq-wukong-bitorder-platform-export.json
+实测主峰：01 占 98.85%
+```
+
+**为什么要专门跑这一条**：Bell 与 GHZ 的理想分布都是回文的（`00`/`11`、`000`/`111`），
+位序反了看不出来——这个盲区在模拟器阶段已经吃过一次亏。`x q[0]` 后只有一个比特是 1，
+按赛题 bit order 规范（key = `c[n-1]…c[0]`，最右为 `c[0]`）主峰必须是 `01`，反了就是 `10`。
+真机实测 `01` 占 98.85%，位序正确。
+
+**可重跑的核验**（只读本地文件，不连平台、不花机时）：
+
+```bash
+bash loomq.sh hardware --verify
+```
+
+它做两件事：核验每条电路的主峰是否命中理想分布；并把我们程序抓到的结果与
+**平台控制台导出的文件逐位比对**。两者来自独立路径（API 抓取 / 人工下载），
+逐位一致即排除了归一化环节出错的可能。当前三条全部通过。
+
+复现整个提交过程：
+
+```bash
+bash loomq.sh hardware --submit          # 提交，job_id 立刻落盘
+bash loomq.sh hardware --collect         # 取回结果并写成上面那些 result.json
+```
+
+**未申报第二个平台的原因**：量旋 SpinQ 与 AWS Braket 的真机未接入。
+`spinqit` 与 `amazon-braket-default-simulator` 的 antlr 依赖互斥（详见 SUBMISSION.md），
+本地无法共存；截止前若打通会另行补充。真机分按每平台 5 分计，此处申报 1 个平台。
 
 ## L2 交互体验
 

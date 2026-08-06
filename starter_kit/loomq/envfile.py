@@ -19,14 +19,19 @@
 
 - **已经在环境里的值优先。**正式评测时组委会直接注入环境变量，
   绝不能被开发机上遗留的 .env 盖掉。
-- **只读 LOOMQ_LLM_ 开头的键**，其余一律忽略；任何时候不打印值。
+- **只读 LOOMQ_ 开头的键**，其余一律忽略；任何时候不打印值。
+  （前缀原本是 LOOMQ_LLM_，接真机时放宽到 LOOMQ_，好让 LOOMQ_ORIGINQ_TOKEN
+  走同一条路——仍然是白名单，不会把 .env 里别的东西读进环境。）
 """
 
 import os
 
 ENV_KEYS = ("LOOMQ_LLM_BASE_URL", "LOOMQ_LLM_API_KEY", "LOOMQ_LLM_MODEL")
 
-_PREFIX = "LOOMQ_LLM_"
+# 真机凭证。与模型服务的三个变量分开，因为它们的用途和泄露后果都不同。
+HARDWARE_KEY = "LOOMQ_ORIGINQ_TOKEN"
+
+_PREFIX = "LOOMQ_"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _STARTER_KIT = os.path.dirname(_HERE)

@@ -706,6 +706,36 @@ def section_evidence():
     check("我的工具做不到这一点。" in submission,
           "参赛者那一版原话未被改写（这一句是它的第一句）")
 
+    # ---- 真机证据：文件、证据包、核验三者不许各说各的 ----
+    print("\n   真机证据是人工评分项，评测组会抽样登录平台复核 job_id。")
+    print("   所以这里钉三件事：结果文件在、job_id 写进了证据包、主峰与平台导出对得上。")
+    import io
+    import contextlib
+    from starter_kit.tools import run_on_hardware as hw
+
+    evidence_files = os.path.join(_REPO_ROOT, "starter_kit", "evidence", "files")
+    for name in ("bell", "ghz3", "bitorder"):
+        result = os.path.join(evidence_files, "originq-wukong-%s-result.json" % name)
+        check(os.path.isfile(result), "真机结果文件在：%s" % os.path.basename(result))
+        if not os.path.isfile(result):
+            continue
+        with open(result, encoding="utf-8") as handle:
+            payload = json.load(handle)
+        check(payload["job_id"] in text,
+              "%s 的 job_id 写进了证据包（评测组要靠它溯源）" % name)
+        check(payload["bit_order"] == "little", "%s 的 bit_order 按规范填 little" % name)
+        check(payload["backend"] == "originq_wukong",
+              "%s 用的是《后端能力表》里的规范标识" % name)
+
+    # 复用真机脚本自己的核验逻辑，别在测试里另写一份判据
+    captured = io.StringIO()
+    with contextlib.redirect_stdout(captured):
+        verdict = hw.verify()
+    check(verdict == 0,
+          "`loomq.sh hardware --verify` 通过：主峰命中，且与平台控制台导出的文件逐位一致")
+    check("位序" not in captured.getvalue() or "01，应为 01  ✅" in captured.getvalue(),
+          "位序自检在真机上也过了（Bell/GHZ 是回文分布，验不出位序，靠这条）")
+
     with open(os.path.join(_REPO_ROOT, ".gitignore"), encoding="utf-8") as handle:
         ignored = handle.read()
     check(".venv/" in ignored,
